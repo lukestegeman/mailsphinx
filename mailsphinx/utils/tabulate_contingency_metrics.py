@@ -1,6 +1,7 @@
 from ..utils import build_html
 from ..utils import build_evaluation_breakdown as _eb
 from ..utils import config
+from ..utils import filter_objects
 from ..utils import format_objects
 from ..utils import manipulate_keys
 
@@ -131,6 +132,8 @@ def build_contingency_table_data(df, header, mode='all',
 
     row_counter = 0
     for name, group in df.groupby('Model Category'):
+        # EXCLUDED CATEGORIES GET NO TABLE ROW, BUT STILL GET THEIR EVALUATION BREAKDOWN ROW
+        in_table = name not in filter_objects.EMAIL_EXCLUDED_MODEL_CATEGORIES
         for subname, subgroup in group.groupby('Model Flavor'):
             table_line_dict = dict(zip(header, [''] * len(header)))
             table_line_dict['Model Category'] = name
@@ -155,12 +158,13 @@ def build_contingency_table_data(df, header, mode='all',
                             contingency_data[item], contingency_data_parenthesized[item])
                     else:
                         table_line_dict[item] = str(contingency_data[item])
-            table_data.append(list(table_line_dict.values()))
+            if in_table:
+                table_data.append(list(table_line_dict.values()))
 
-            color_map = {'Hits': 2, 'Misses': 3, 'False Alarms': 4, 'Correct Negatives': 5}
-            for key, col_idx in color_map.items():
-                table_color_dict[(row_counter, col_idx)] = config.color.associations[key]
-                table_text_color_dict[(row_counter, col_idx)] = '#ffffff'
+                color_map = {'Hits': 2, 'Misses': 3, 'False Alarms': 4, 'Correct Negatives': 5}
+                for key, col_idx in color_map.items():
+                    table_color_dict[(row_counter, col_idx)] = config.color.associations[key]
+                    table_text_color_dict[(row_counter, col_idx)] = '#ffffff'
 
             breakdown_all = compute_ne_breakdown(subgroup)
             breakdown_row = [name, subname]
@@ -173,7 +177,9 @@ def build_contingency_table_data(df, header, mode='all',
                 for abbrev in ne_abbrev_list:
                     breakdown_row.append(str(breakdown_all[abbrev]))
             breakdown_table_data.append(breakdown_row)
-            row_counter += 1
+            # row_counter INDEXES TABLE ROWS (FOR THE CELL COLORS), SO ONLY COUNT ROWS IN THE TABLE
+            if in_table:
+                row_counter += 1
 
     return table_data, table_color_dict, table_text_color_dict, breakdown_table_data
 
@@ -244,3 +250,4 @@ def build_false_alarm_table(df):
                'Prediction Window Start', 'Prediction Window End']
     text += build_single_stat_contingency_table(df, mode='false alarm', header=headers, display_header=display_headers)
     return text
+

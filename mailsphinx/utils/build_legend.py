@@ -5,16 +5,30 @@ import matplotlib.lines
 import matplotlib.pyplot as plt
 import os
 
-def build_legend():
+SPACE_WEATHER_LEGEND_FILE = 'legend-space-weather.jpg'
+MODEL_PERFORMANCE_LEGEND_FILE = 'legend-model-performance.jpg'
+
+
+def _save_legend(handles, filename):
     fig, ax = plt.subplots(figsize=(config.image.width_legend, config.image.height_legend))
-    handles = []
-    handles += build_legend_space_weather()
-    handles += build_legend_contingency()
-    handles += build_legend_event()
     ax.legend(handles=handles, loc='center', ncol=2, borderpad=0, borderaxespad=0, frameon=False)
     ax.axis('off')
     plt.tight_layout(pad=0.1)
-    plt.savefig(os.path.join(config.path.email_image, 'legend.jpg'), bbox_inches='tight', pad_inches=0.0, transparent=True, dpi=config.image.dpi)
+    path = os.path.join(config.path.email_image, filename)
+    plt.savefig(path, bbox_inches='tight', pad_inches=0.0, transparent=True, dpi=config.image.dpi)
+    plt.close(fig)
+    return path
+
+
+def build_legend_space_weather_image():
+    """LEGEND FOR THE SPACE WEATHER SUMMARY: FLUX LINES ONLY. RETURNS THE IMAGE PATH."""
+    return _save_legend(build_legend_space_weather(), SPACE_WEATHER_LEGEND_FILE)
+
+
+def build_legend_model_performance_image():
+    """LEGEND FOR THE TOP OF MODEL PERFORMANCE TIME SERIES: CONTINGENCY MARKERS AND EVENT
+    SHADING (FORMERLY IN THE SPACE WEATHER SUMMARY LEGEND). RETURNS THE IMAGE PATH."""
+    return _save_legend(build_legend_contingency() + build_legend_event(), MODEL_PERFORMANCE_LEGEND_FILE)
 
 def build_legend_peak_flux_separate():
     fig, ax = plt.subplots(figsize=(config.image.width_legend, config.image.height_legend))
@@ -97,3 +111,4 @@ def build_legend_event():
         key = label.replace('$\geq$ ', '>=')
         handles.append(matplotlib.patches.Patch(color=config.color.associations[key], label=label))
     return handles
+

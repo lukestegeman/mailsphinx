@@ -50,7 +50,15 @@ def _section_heading_label(energy_key):
 
 
 def build_model_section(df, weekly_df, week_start, week_end, events, convert_images_to_base64=False):
+    # DROP EXCLUDED MODELS (filter_objects.EMAIL_EXCLUDED_MODEL_CATEGORIES) FROM EVERY PLOT IN
+    # THIS SECTION. events IS LEFT ALONE: IT ONLY SUPPLIES OBSERVED EVENT TIMES.
+    df = filter_objects.drop_email_excluded_models(df)
+    weekly_df = filter_objects.drop_email_excluded_models(weekly_df)
+
     text = build_html.build_section_title('Model Performance Time Series')
+    # LEGEND FOR THE CONTINGENCY MARKERS AND EVENT SHADING USED IN THE TIMELINES BELOW
+    text += build_html.build_image(build_legend.build_legend_model_performance_image(),
+                                   write_as_base64=convert_images_to_base64)
 
     # MAKE CONTINGENCY TIMELINES
     text += build_html.build_paragraph_title('SEP All Clear Contingency Timelines')
@@ -199,9 +207,8 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
                 'Predicted Peak Flux vs. Observed Peak Flux')
         text += build_html.build_paragraph_title(
             f'{energy_channel_string}, {threshold_flux_string}', sublevel=1)
-        for plot_text in channel_plots:
-            text += plot_text
-        # SINGLE SHARED LEGEND FOR ALL 4 PLOTS IN THIS CHANNEL
+        # SINGLE SHARED LEGEND FOR ALL 4 PLOTS IN THIS CHANNEL, SHOWN ABOVE THEM. BUILT AFTER
+        # THE PLOTS (IT NEEDS plotted_categories) BUT INSERTED INTO THE HTML BEFORE THEM.
         legend_path = os.path.join(
             config.path.email_image,
             f'peak-flux-legend-{counter}.jpg')
@@ -211,6 +218,8 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
             convert_image_to_base64=convert_images_to_base64,
             category_colors=category_colors,
             categories=plotted_categories)
+        for plot_text in channel_plots:
+            text += plot_text
     text += build_html.build_divider()
     return text
 

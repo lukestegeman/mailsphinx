@@ -22,9 +22,9 @@ def build_space_weather_summary(start_datetime=None, end_datetime=None, convert_
     ace_electron_df = download_flux(flux_type='electron', start_datetime=start_datetime, end_datetime=end_datetime)
     plot_flux(goes_xray_df, goes_proton_df, ace_electron_df)
     text = build_html.build_section_title('Space Weather Summary')
-    # MAKE LEGEND
-    build_legend.build_legend()
-    text += build_html.build_image(os.path.join(config.path.email_image, 'legend.jpg'), write_as_base64=convert_image_to_base64)
+    # MAKE LEGEND (FLUX LINES ONLY; CONTINGENCY AND EVENT ENTRIES ARE IN MODEL PERFORMANCE TIME SERIES)
+    legend_path = build_legend.build_legend_space_weather_image()
+    text += build_html.build_image(legend_path, write_as_base64=convert_image_to_base64)
     #text += build_html.build_image(os.path.join(config.path.static_image, 'legend.jpg'), write_as_base64=convert_image_to_base64)
     text += build_html.build_image(os.path.join(config.path.email_image, 'goes-flux.jpg'), write_as_base64=convert_image_to_base64)
     text += build_html.build_divider()
@@ -178,4 +178,5 @@ def plot_flux(df_xray, df_proton, df_electron):
     plt.subplots_adjust(left=config.html.left_padding_fraction) 
     plt.savefig(os.path.join(config.path.email_image, 'goes-flux.jpg'), dpi=config.image.dpi, bbox_inches=0) 
     plt.close()
+
 
