@@ -30,6 +30,15 @@ PEAK_FLUX_DPI = config.image.dpi * 2
 # WINDOW" METRICS, WHICH COMPARE EVERY FORECAST REGARDLESS OF MATCH STATUS.
 OBS_WINDOW_MAX_COL = 'Observed Max Flux in Prediction Window'
 
+# ONSET PEAK AND MAX FLUX ARE NO LONGER PLOTTED SEPARATELY: EACH PEAK FLUX PLOT SHOWS EVERY
+# (PREDICTED, OBSERVED) PAIR BELOW, ALL WITH ONE MARKER.
+PEAK_FLUX_PAIRS = (
+    ('Predicted SEP Peak Intensity (Onset Peak)',   'Observed SEP Peak Intensity (Onset Peak)'),
+    ('Predicted SEP Peak Intensity Max (Max Flux)', 'Observed SEP Peak Intensity Max (Max Flux)'),
+)
+PEAK_FLUX_MARKER = 'o'
+RELEASE_PRED_COL = 'Predicted SEP Peak Intensity (Onset Peak)'
+
 
 # DATA TYPE DEFINITIONS: (display_name, pred_col, obs_col, marker_key)
 ONSET_PEAK = (
@@ -108,6 +117,15 @@ def filter_release_selections(release_df, energy_key, threshold_key, start=None,
     return release_df[keep]
 
 
+def release_frames_for_plot(release_all, energy_key, threshold_key, start=None, end=None):
+    """[(FILTERED REleASE ROWS, OBSERVED COLUMN), ...] FOR BOTH SELECTION FILE TYPES.
+    release_all MAPS 'Onset Peak'/'Max Flux' TO load_release_selections() OUTPUT."""
+    obs_cols = {'Onset Peak': 'Observed SEP Peak Intensity (Onset Peak)',
+                'Max Flux':   'Observed SEP Peak Intensity Max (Max Flux)'}
+    return [(filter_release_selections(release_all[k], energy_key, threshold_key, start, end), obs_cols[k])
+            for k in ('Onset Peak', 'Max Flux')]
+
+
 def build_category_colors(df):
     """ONE FIXED Model Category -> COLOR MAP FOR ALL PEAK FLUX PLOTS AND THEIR LEGENDS.
     BUILT ONCE FROM THE FULL df SO A CATEGORY HAS THE SAME COLOR IN EVERY CHANNEL,
@@ -126,13 +144,68 @@ def _category_color(category_colors, cat):
     return category_colors[cat]
 
 
+def _draw_points(ax, cat, x, y, category_colors, plotted_categories):
+    """SCATTER ONE MODEL CATEGORY'S POINTS AND RECORD THE CATEGORY FOR THE LEGEND."""
+    color = _category_color(category_colors, cat)
+    # RECORD WHAT WAS ACTUALLY DRAWN SO THE LEGEND LISTS ONLY THESE
+    if plotted_categories is not None:
+        plotted_categories.add(cat)
+    ax.scatter(x, y, s=config.plot.marker_size, color=color,
+               marker=PEAK_FLUX_MARKER, facecolors='none', zorder=2)
+
+
+def _scatter_pairs(ax, source_df, pred_col, obs_col, category_colors, plotted_categories,
+                   is_release_src=False):
+    """PLOT (OBSERVED, PREDICTED) PAIRS WHERE BOTH ARE POSITIVE. RETURNS True IF ANY WERE DRAWN."""
+    group_col = 'Model Category' if not is_release_src else 'Model'
+    if any(c not in source_df.columns for c in (group_col, pred_col, obs_col)):
+        return False
+    drew = False
+    for group_key, group in source_df.groupby(group_col):
+        grp = group[[pred_col, obs_col]].dropna()
+        grp = grp[(grp[pred_col] > 0) & (grp[obs_col] > 0)]
+        if len(grp) == 0:
+            continue
+        # FOR REleASE, DERIVE CATEGORY FROM MODEL NAME
+        if is_release_src:
+            cat, _ = filter_objects.extract_common_substring(group_key)
+        else:
+            cat = group_key
+        _draw_points(ax, cat, grp[obs_col], grp[pred_col], category_colors, plotted_categories)
+        drew = True
+    return drew
+
+
+def _scatter_below_threshold(ax, source_df, pred_col, threshold_flux, category_colors,
+                             plotted_categories):
+    """PLOT FORECASTS WITH NO OBSERVED EVENT (BOTH OBSERVED PEAK COLUMNS EMPTY) WHOSE WINDOW MAX
+    STAYED UNDER THE THRESHOLD, AT x = OBSERVED MAX FLUX IN THE PREDICTION WINDOW; THEY FALL
+    LEFT OF THE THRESHOLD LINE. REleASE IS NOT INCLUDED (ITS POINTS COME FROM THE SELECTION
+    CSVs, WHICH HOLD ONLY EVENT PAIRS). RETURNS True IF ANY WERE DRAWN."""
+    needed = [OBS_WINDOW_MAX_COL, 'Model Category', pred_col] + [o for _, o in PEAK_FLUX_PAIRS]
+    if any(c not in source_df.columns for c in needed):
+        return False
+    keep = (source_df[PEAK_FLUX_PAIRS[0][1]].isna()
+            & source_df[PEAK_FLUX_PAIRS[1][1]].isna()
+            & (source_df[OBS_WINDOW_MAX_COL] > 0)
+            & (source_df[OBS_WINDOW_MAX_COL] < threshold_flux)
+            & (source_df[pred_col] > 0))
+    drew = False
+    for cat, grp in source_df[keep].groupby('Model Category'):
+        _draw_points(ax, cat, grp[OBS_WINDOW_MAX_COL], grp[pred_col],
+                     category_colors, plotted_categories)
+        drew = True
+    return drew
+
+
 def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
-                          save, threshold_flux, data_type_def,
-                          period_label, axis_min=None, axis_max=None,
+                          save, threshold_flux, period_label,
+                          axis_min=None, axis_max=None,
                           convert_image_to_base64=False,
                           category_colors=None, plotted_categories=None,
-                          release_df=None):
-    """Plot predicted vs. observed peak flux for a single data type.
+                          release_dfs=None):
+    """Plot every predicted vs. observed peak flux pair for one channel and period.
+    ONSET PEAK AND MAX FLUX PAIRS SHARE ONE PLOT AND ONE MARKER (SEE PEAK_FLUX_PAIRS).
     NO LEGEND IS DRAWN so the plotting area is always a uniform square.
     Call build_peak_flux_legend() separately to produce a shared legend.
 
@@ -141,12 +214,10 @@ def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
     axis_min, axis_max : float or None
         Fixed axis limits in pfu. If None, defaults to ±3/+4 decades
         centered on threshold_flux.
-    release_df : DataFrame or None
-        REleASE SELECTION ROWS ALREADY FILTERED TO THIS CHANNEL AND PERIOD
-        (load_release_selections + filter_release_selections). None = NO REleASE POINTS.
+    release_dfs : list of (DataFrame, observed column) or None
+        REleASE SELECTION ROWS ALREADY FILTERED TO THIS CHANNEL AND PERIOD, ONE ENTRY PER
+        SELECTION FILE TYPE (SEE release_frames_for_plot). None = NO REleASE POINTS.
     """
-    display_name, pred_col, obs_col, marker_key = data_type_def
-
     # COMPUTE AXIS LIMITS IF NOT EXPLICITLY PROVIDED
     if axis_min is None or axis_max is None:
         log_thresh = math.log10(threshold_flux)
@@ -159,16 +230,6 @@ def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
         fig, ax = plt.subplots(1, 1, figsize=(config.image.peak_flux_width,
                                               config.image.peak_flux_height))
 
-        # REleASE POINTS COME FROM THE CUMULATIVE _mm_Max SELECTION CSVs (PASSED IN AS
-        # release_df, ALREADY FILTERED). BOTH FILE TYPES USE THE ONSET PEAK PREDICTION.
-        release_pred_col = 'Predicted SEP Peak Intensity (Onset Peak)'
-        if marker_key == 'Onset Peak':
-            release_obs_col = 'Observed SEP Peak Intensity (Onset Peak)'
-        else:
-            release_obs_col = 'Observed SEP Peak Intensity Max (Max Flux)'
-        if release_df is None:
-            release_df = pd.DataFrame()
-
         # FILTER df TO NON-REleASE MODELS ONLY FOR STANDARD COLUMN PLOTTING
         is_release = df['Model'].str.contains('REleASE', case=False, na=False)
         non_release_df = df[~is_release]
@@ -176,63 +237,22 @@ def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
         # SHARED COLOR MAP (SEE build_category_colors); FALL BACK TO ONE BUILT FROM THIS df
         if category_colors is None:
             category_colors = build_category_colors(df)
-        handles = []
         has_data = False
 
-        def _scatter(source_df, use_pred_col, use_obs_col, is_release_src=False):
-            nonlocal has_data
-            group_col = 'Model Category' if not is_release_src else 'Model'
-            if group_col not in source_df.columns:
-                return
-            for group_key, group in source_df.groupby(group_col):
-                grp = group[[use_pred_col, use_obs_col]].dropna()
-                grp = grp[(grp[use_pred_col] > 0) & (grp[use_obs_col] > 0)]
-                if len(grp) == 0:
-                    continue
-                # FOR REleASE, DERIVE CATEGORY FROM MODEL NAME
-                if is_release_src:
-                    from ..utils import filter_objects as _fo
-                    cat, _ = _fo.extract_common_substring(group_key)
-                else:
-                    cat = group_key
-                color = _category_color(category_colors, cat)
-                # RECORD WHAT WAS ACTUALLY DRAWN SO THE LEGEND LISTS ONLY THESE
-                if plotted_categories is not None:
-                    plotted_categories.add(cat)
-                ax.scatter(grp[use_obs_col], grp[use_pred_col],
-                           s=config.plot.marker_size, color=color,
-                           marker=config.shape.associations[marker_key],
-                           facecolors='none', zorder=2)
-                if not any(h.get_label() == cat for h in handles):
-                    handles.append(matplotlib.patches.Patch(color=color, label=cat))
-                has_data = True
-
-        def _scatter_below_threshold(source_df):
-            # ROWS WITH NO OBSERVED EVENT (OBSERVED PEAK EMPTY) WHOSE WINDOW MAX STAYED UNDER THE
-            # THRESHOLD, DRAWN EXACTLY LIKE THE EVENT POINTS (THEY FALL LEFT OF THE THRESHOLD
-            # LINE). REleASE IS NOT INCLUDED (ITS POINTS COME FROM THE SELECTION CSVs, WHICH
-            # HOLD ONLY EVENT PAIRS).
-            nonlocal has_data
-            if OBS_WINDOW_MAX_COL not in source_df.columns or 'Model Category' not in source_df.columns:
-                return
-            keep = (source_df[obs_col].isna()
-                    & (source_df[OBS_WINDOW_MAX_COL] > 0)
-                    & (source_df[OBS_WINDOW_MAX_COL] < threshold_flux)
-                    & (source_df[pred_col] > 0))
-            for cat, grp in source_df[keep].groupby('Model Category'):
-                color = _category_color(category_colors, cat)
-                if plotted_categories is not None:
-                    plotted_categories.add(cat)
-                ax.scatter(grp[OBS_WINDOW_MAX_COL], grp[pred_col],
-                           s=config.plot.marker_size, color=color,
-                           marker=config.shape.associations[marker_key],
-                           facecolors='none', zorder=2)
-                has_data = True
-
-        _scatter_below_threshold(non_release_df)
-        _scatter(non_release_df, pred_col, obs_col)
-        if not release_df.empty:
-            _scatter(release_df, release_pred_col, release_obs_col, is_release_src=True)
+        # EVERY PREDICTED VALUE A FORECAST GIVES (ONSET PEAK AND/OR MAX FLUX) IS PLOTTED
+        for use_pred_col, use_obs_col in PEAK_FLUX_PAIRS:
+            drew = _scatter_below_threshold(ax, non_release_df, use_pred_col, threshold_flux,
+                                            category_colors, plotted_categories)
+            has_data = has_data or drew
+            drew = _scatter_pairs(ax, non_release_df, use_pred_col, use_obs_col,
+                                  category_colors, plotted_categories)
+            has_data = has_data or drew
+        # REleASE: BOTH SELECTION FILE TYPES USE THE ONSET PEAK PREDICTION
+        for rel_df, rel_obs_col in (release_dfs or []):
+            if not rel_df.empty:
+                drew = _scatter_pairs(ax, rel_df, RELEASE_PRED_COL, rel_obs_col,
+                                      category_colors, plotted_categories, is_release_src=True)
+                has_data = has_data or drew
 
         if not has_data:
             ax.text(0.5, 0.5, 'No data', transform=ax.transAxes,
@@ -250,7 +270,7 @@ def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
                 color=config.color.associations[color_key], linestyle='solid', zorder=0)
 
         ax.grid(True, which='major', linestyle='--', linewidth=0.5, alpha=0.7)
-        ax.set_title(f'{base_title} — {display_name} ({period_label})')
+        ax.set_title(f'{base_title} — Peak Flux ({period_label})')
         ax.set_xlabel('Observed Peak Flux [pfu]')
         ax.set_ylabel('Predicted Peak Flux [pfu]')
         ax.set_xscale('log')
