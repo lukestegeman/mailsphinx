@@ -23,6 +23,13 @@ plt.rcParams['font.size'] = config.plot.fontsize
 PEAK_FLUX_FONTSIZE = 10
 PEAK_FLUX_DPI = config.image.dpi * 2
 
+# FORECASTS WHOSE PREDICTION WINDOW HAD NO OBSERVED EVENT ABOVE THE THRESHOLD. sphinxval LEAVES
+# THE OBSERVED ONSET PEAK / MAX FLUX COLUMNS EMPTY FOR THESE (THEY ARE SET ONLY WHEN A FORECAST
+# IS MATCHED TO AN OBSERVED SEP EVENT, match.py), SO THEIR x VALUE IS THE OBSERVED MAX FLUX IN
+# THE PREDICTION WINDOW: THE SAME QUANTITY sphinxval USES FOR ITS "MAX FLUX IN PREDICTION
+# WINDOW" METRICS, WHICH COMPARE EVERY FORECAST REGARDLESS OF MATCH STATUS.
+OBS_WINDOW_MAX_COL = 'Observed Max Flux in Prediction Window'
+
 
 # DATA TYPE DEFINITIONS: (display_name, pred_col, obs_col, marker_key)
 ONSET_PEAK = (
@@ -200,6 +207,29 @@ def plot_peak_flux_single(energy_channel_string, threshold_flux_string, df,
                     handles.append(matplotlib.patches.Patch(color=color, label=cat))
                 has_data = True
 
+        def _scatter_below_threshold(source_df):
+            # ROWS WITH NO OBSERVED EVENT (OBSERVED PEAK EMPTY) WHOSE WINDOW MAX STAYED UNDER THE
+            # THRESHOLD, DRAWN EXACTLY LIKE THE EVENT POINTS (THEY FALL LEFT OF THE THRESHOLD
+            # LINE). REleASE IS NOT INCLUDED (ITS POINTS COME FROM THE SELECTION CSVs, WHICH
+            # HOLD ONLY EVENT PAIRS).
+            nonlocal has_data
+            if OBS_WINDOW_MAX_COL not in source_df.columns or 'Model Category' not in source_df.columns:
+                return
+            keep = (source_df[obs_col].isna()
+                    & (source_df[OBS_WINDOW_MAX_COL] > 0)
+                    & (source_df[OBS_WINDOW_MAX_COL] < threshold_flux)
+                    & (source_df[pred_col] > 0))
+            for cat, grp in source_df[keep].groupby('Model Category'):
+                color = _category_color(category_colors, cat)
+                if plotted_categories is not None:
+                    plotted_categories.add(cat)
+                ax.scatter(grp[OBS_WINDOW_MAX_COL], grp[pred_col],
+                           s=config.plot.marker_size, color=color,
+                           marker=config.shape.associations[marker_key],
+                           facecolors='none', zorder=2)
+                has_data = True
+
+        _scatter_below_threshold(non_release_df)
         _scatter(non_release_df, pred_col, obs_col)
         if not release_df.empty:
             _scatter(release_df, release_pred_col, release_obs_col, is_release_src=True)

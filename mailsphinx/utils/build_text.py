@@ -48,6 +48,8 @@ MAILSPHINX_NEEDED_COLUMNS = [
     'Observed SEP Peak Intensity (Onset Peak) Time',
     'Observed SEP Peak Intensity Max (Max Flux)',
     'Observed SEP Peak Intensity Max (Max Flux) Time',
+    # x VALUE OF THE NO-EVENT POINTS IN THE PEAK FLUX PLOTS (plot_peak_flux.py)
+    'Observed Max Flux in Prediction Window',
     'Predicted SEP Peak Intensity (Onset Peak)',
     'Predicted SEP Peak Intensity Max (Max Flux)',
     'Predicted SEP Probability',
@@ -215,3 +217,4 @@ def build_text(start_datetime, end_datetime, convert_images_to_base64=False, dat
         html += build_evaluation_breakdown.build_evaluation_breakdown(breakdown_sections)
 
     return html, event
+
