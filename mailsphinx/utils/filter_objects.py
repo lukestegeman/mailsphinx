@@ -1,6 +1,19 @@
 import pandas as pd
 import re
 
+# MODEL CATEGORIES LEFT OUT OF THE ALL CLEAR CONTINGENCY TABLES AND THE WHOLE MODEL
+# PERFORMANCE TIME SERIES SECTION. Baseline Protons IS THE DUM BUILT AFTER THE FACT FROM
+# EACH OBSERVED EVENT (sphinxval dums.py: 'Baseline Protons' + ' CME'/' Flare'), SO ITS
+# HITS/MISSES AND TIMELINES SAY NOTHING ABOUT FORECAST SKILL. ADD NAMES HERE TO HIDE MORE.
+EMAIL_EXCLUDED_MODEL_CATEGORIES = ('Baseline Protons', 'Baseline Event')
+
+
+def drop_email_excluded_models(df):
+    """RETURN df WITHOUT ROWS WHOSE Model Category IS IN EMAIL_EXCLUDED_MODEL_CATEGORIES."""
+    if df.empty or 'Model Category' not in df.columns:
+        return df
+    return df[~df['Model Category'].isin(EMAIL_EXCLUDED_MODEL_CATEGORIES)]
+
 # FILTERING
 def extract_common_substring(s):
     """
@@ -82,5 +95,8 @@ def categorize_column(df, column_name, category_column_name, leftover_column_nam
         df[category_column_name] = None
         df[leftover_column_name] = None
         return df
-    df[[category_column_name, leftover_column_name]] = df[column_name].apply(lambda x : pd.Series(extract_common_substring(x)))
+    # SPLIT EACH DISTINCT VALUE ONCE AND MAP THE RESULT BACK ONTO THE ROWS
+    parts = {value: extract_common_substring(value) for value in df[column_name].unique()}
+    df[category_column_name] = df[column_name].map({k: v[0] for k, v in parts.items()})
+    df[leftover_column_name] = df[column_name].map({k: v[1] for k, v in parts.items()})
     return df

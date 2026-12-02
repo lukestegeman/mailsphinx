@@ -50,7 +50,15 @@ def _section_heading_label(energy_key):
 
 
 def build_model_section(df, weekly_df, week_start, week_end, events, convert_images_to_base64=False):
+    # DROP EXCLUDED MODELS (filter_objects.EMAIL_EXCLUDED_MODEL_CATEGORIES) FROM EVERY PLOT IN
+    # THIS SECTION. events IS LEFT ALONE: IT ONLY SUPPLIES OBSERVED EVENT TIMES.
+    df = filter_objects.drop_email_excluded_models(df)
+    weekly_df = filter_objects.drop_email_excluded_models(weekly_df)
+
     text = build_html.build_section_title('Model Performance Time Series')
+    # LEGEND FOR THE CONTINGENCY MARKERS AND EVENT SHADING USED IN THE TIMELINES BELOW
+    text += build_html.build_image(build_legend.build_legend_model_performance_image(),
+                                   write_as_base64=convert_images_to_base64)
 
     # MAKE CONTINGENCY TIMELINES
     text += build_html.build_paragraph_title('SEP All Clear Contingency Timelines')
@@ -136,16 +144,15 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
                     text += plot_probability.build_probability_plot(name + subname + ', ' + manipulate_keys.convert_energy_key_to_string(energy_key), group, os.path.join(config.path.email_image, 'probability-histogram-' + str(counter) + '.jpg'), week_start, week_end, filtered_events, need_legend=need_legend, convert_image_to_base64=convert_images_to_base64)
                     counter += 1
 
-    # MAKE PREDICTED PEAK FLUX VS. OBSERVED PEAK FLUX — 4 PLOTS PER CHANNEL:
-    # ALL-TIME ONSET PEAK, ALL-TIME MAX FLUX, THIS PERIOD ONSET PEAK,
-    # THIS PERIOD MAX FLUX. KEEPS ALL-TIME AND CURRENT PERIOD VISUALLY SEPARATE.
+    # MAKE PREDICTED PEAK FLUX VS. OBSERVED PEAK FLUX — 2 PLOTS PER CHANNEL: ALL TIME AND
+    # THIS PERIOD, EACH SHOWING ONSET PEAK AND MAX FLUX PAIRS TOGETHER (plot_peak_flux.PEAK_FLUX_PAIRS).
     # ITERATE OVER CONFIGURED CHANNELS FROM df (NOT weekly_df) SO THAT MODELS
     # WITH NO FORECASTS IN THE CURRENT PERIOD STILL APPEAR IN ALL-TIME PLOTS.
     counter = 0
     section_started = False
     # ONE COLOR PER MODEL CATEGORY, SHARED BY EVERY PEAK FLUX PLOT AND LEGEND
     category_colors = plot_peak_flux.build_category_colors(df)
-    # REleASE SELECTIONS, READ ONCE PER DATA TYPE, FILTERED PER CHANNEL AND PERIOD BELOW
+    # REleASE SELECTIONS, READ ONCE PER FILE TYPE, FILTERED PER CHANNEL AND PERIOD BELOW
     release_all = {d[3]: plot_peak_flux.load_release_selections(d[3])
                    for d in (plot_peak_flux.ONSET_PEAK, plot_peak_flux.MAX_FLUX)}
     for energy_key, threshold_key, (axis_min, axis_max) in config.order.energy_channel_threshold_order:
@@ -166,42 +173,42 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
         period_subgroup = weekly_df[period_mask]
 
         channel_plots = []
-        # CATEGORIES WITH AT LEAST ONE POINT IN THIS CHANNEL'S 4 PLOTS (FILLED BY THE PLOTS)
+        # CATEGORIES WITH AT LEAST ONE POINT IN THIS CHANNEL'S 2 PLOTS (FILLED BY THE PLOTS)
         plotted_categories = set()
         # ALL TIME = EVERYTHING BEFORE THE END OF THIS EMAIL'S PERIOD; THIS PERIOD = INSIDE IT
         for source_df, period_label, rel_start in [
             (all_time_subgroup, 'All Time',    None),
             (period_subgroup,   'This Period', week_start),
         ]:
-            for data_type_def in [plot_peak_flux.ONSET_PEAK, plot_peak_flux.MAX_FLUX]:
-                release_df = plot_peak_flux.filter_release_selections(
-                    release_all[data_type_def[3]], energy_key, threshold_key,
-                    start=rel_start, end=week_end)
-                plot_path = os.path.join(
-                    config.path.email_image,
-                    f'predicted-peak-flux-vs-observed-peak-flux-{counter}.jpg')
-                counter += 1
-                plot_exists, plot_text = plot_peak_flux.plot_peak_flux_single(
-                    energy_channel_string, threshold_flux_string,
-                    source_df, plot_path, threshold_flux,
-                    data_type_def, period_label,
-                    axis_min=axis_min, axis_max=axis_max,
-                    convert_image_to_base64=convert_images_to_base64,
-                    category_colors=category_colors,
-                    plotted_categories=plotted_categories,
-                    release_df=release_df)
-                if plot_exists:
-                    channel_plots.append(plot_text)
+            release_dfs = plot_peak_flux.release_frames_for_plot(
+                release_all, energy_key, threshold_key, start=rel_start, end=week_end)
+            plot_path = os.path.join(
+                config.path.email_image,
+                f'predicted-peak-flux-vs-observed-peak-flux-{counter}.jpg')
+            counter += 1
+            plot_exists, plot_text = plot_peak_flux.plot_peak_flux_single(
+                energy_channel_string, threshold_flux_string,
+                source_df, plot_path, threshold_flux, period_label,
+                axis_min=axis_min, axis_max=axis_max,
+                convert_image_to_base64=convert_images_to_base64,
+                category_colors=category_colors,
+                plotted_categories=plotted_categories,
+                release_dfs=release_dfs)
+            if plot_exists:
+                channel_plots.append(plot_text)
 
         if not section_started:
             section_started = True
             text += build_html.build_paragraph_title(
                 'Predicted Peak Flux vs. Observed Peak Flux')
+            text += build_html.build_regular_text(
+                'MailSPHINX peak flux plots are for diagnostic purposes and may not match '
+                'plots produced by SPHINX, where strict selections have been applied for '
+                'validation purposes.')
         text += build_html.build_paragraph_title(
             f'{energy_channel_string}, {threshold_flux_string}', sublevel=1)
-        for plot_text in channel_plots:
-            text += plot_text
-        # SINGLE SHARED LEGEND FOR ALL 4 PLOTS IN THIS CHANNEL
+        # SINGLE SHARED LEGEND FOR BOTH PLOTS IN THIS CHANNEL, SHOWN ABOVE THEM. BUILT AFTER
+        # THE PLOTS (IT NEEDS plotted_categories) BUT INSERTED INTO THE HTML BEFORE THEM.
         legend_path = os.path.join(
             config.path.email_image,
             f'peak-flux-legend-{counter}.jpg')
@@ -211,6 +218,8 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
             convert_image_to_base64=convert_images_to_base64,
             category_colors=category_colors,
             categories=plotted_categories)
+        for plot_text in channel_plots:
+            text += plot_text
     text += build_html.build_divider()
     return text
 

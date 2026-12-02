@@ -128,9 +128,16 @@ def build_overview_section(sphinx_df, week_start, week_end, year_start, first_fo
         row, out_df = build_overview_table_row(df, sphinx_df, start, event_start, week_end, event_channel_labels, text)
         table_data.append(row)
         dfs.append(out_df) 
-    headers = ['Time Period', 'Forecasts', 'Not Clear Forecasts', 'Above Threshold Peak Flux Forecasts'] + event_channel_labels
+    # SAY WHAT THE CHANNEL COLUMNS COUNT: OBSERVED EVENTS, NOT FORECASTS
+    event_headers = ['Observed SEP Events (' + label + ')' for label in event_channel_labels]
+    headers = ['Time Period', 'Forecasts', 'Not Clear Forecasts', 'Above Threshold Peak Flux Forecasts'] + event_headers
     text = build_html.build_section_title('Overview')
     text += build_html.build_table(headers, table_data)
+    text += build_html.build_regular_text(
+        'Forecast columns count forecasts issued in each period. Observed SEP Events columns '
+        'count distinct observed SEP events in each energy channel and threshold whose threshold '
+        'crossing time falls in the period; the All Time row counts every observed event.')
     text += build_html.build_divider()
 
     return text
+
