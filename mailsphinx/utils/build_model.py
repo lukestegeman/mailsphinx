@@ -202,8 +202,8 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
             text += build_html.build_paragraph_title(
                 'Predicted Peak Flux vs. Observed Peak Flux')
             text += build_html.build_regular_text(
-                'MailSPHINX peak flux plots show all predicted and observed peak flux values for '
-                'diagnostic purposes, whereas SPHINX produces plots with stricter selections for '
+                'MailSPHINX peak flux plots are for diagnostic purposes and may not match '
+                'plots produced by SPHINX, where strict selections have been applied for '
                 'validation purposes.')
         text += build_html.build_paragraph_title(
             f'{energy_channel_string}, {threshold_flux_string}', sublevel=1)

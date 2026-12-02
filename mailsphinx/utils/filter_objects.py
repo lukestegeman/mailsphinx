@@ -95,6 +95,8 @@ def categorize_column(df, column_name, category_column_name, leftover_column_nam
         df[category_column_name] = None
         df[leftover_column_name] = None
         return df
-    df[[category_column_name, leftover_column_name]] = df[column_name].apply(lambda x : pd.Series(extract_common_substring(x)))
+    # SPLIT EACH DISTINCT VALUE ONCE AND MAP THE RESULT BACK ONTO THE ROWS
+    parts = {value: extract_common_substring(value) for value in df[column_name].unique()}
+    df[category_column_name] = df[column_name].map({k: v[0] for k, v in parts.items()})
+    df[leftover_column_name] = df[column_name].map({k: v[1] for k, v in parts.items()})
     return df
-
