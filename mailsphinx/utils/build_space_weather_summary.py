@@ -154,7 +154,7 @@ def plot_flux(df_xray, df_proton, df_electron):
     ax_xray.grid(axis='both')
     ax_xray.set_yscale('log')
     ax_xray.set_ylim([1e-9, max(1e-2, np.max(df_xray['long']))])
-    ax_xray.set_ylabel('GOES X-Ray Flux\n[W m$^\mathregular{-2}$]')
+    ax_xray.set_ylabel('GOES X-Ray Flux\n[W m$^\\mathregular{-2}$]')
     ax_xray.set_xlim([t_low, t_high])
     ax_xray_class = ax_xray.twinx()
     labels = ['A', 'B', 'C', 'M', 'X']
@@ -183,7 +183,7 @@ def plot_flux(df_xray, df_proton, df_electron):
     ax_electron.grid(axis='both')
     ax_electron.set_yscale('log')
     ax_electron.set_ylim([1e+1, max(1e+4, df_electron['38-53 keV'].max() * 2)])
-    ax_electron.set_ylabel('ACE Differential Electron Flux\n[electron cm$^\mathregular{-2}$ sr$^\mathregular{-1}$ s$^\mathregular{-1}$ MeV$^\mathregular{-1}$]')
+    ax_electron.set_ylabel('ACE Differential Electron Flux\n[electron cm$^\\mathregular{-2}$ sr$^\\mathregular{-1}$ s$^\\mathregular{-1}$ MeV$^\\mathregular{-1}$]')
 
 
     #ax_proton.plot(df_proton['time_tag_1'], df_proton['>=1 MeV'], color=config.color.associations['>=1 MeV Proton Flux'])
@@ -202,7 +202,7 @@ def plot_flux(df_xray, df_proton, df_electron):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', category=UserWarning)
         ax_proton.set_xticklabels(ax_proton.get_xticklabels(), rotation=45)
-    ax_proton.set_ylabel('GOES Integral Proton Flux\n[proton cm$^\mathregular{-2}$ sr$^\mathregular{-1}$ s$^\mathregular{-1}$]')
+    ax_proton.set_ylabel('GOES Integral Proton Flux\n[proton cm$^\\mathregular{-2}$ sr$^\\mathregular{-1}$ s$^\\mathregular{-1}$]')
 
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', category=UserWarning)

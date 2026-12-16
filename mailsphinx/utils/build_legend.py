@@ -82,18 +82,18 @@ def build_legend_space_weather():
                      'Short X-Ray Flux',
                      '38-53 keV Electron Flux',
                      '175-315 keV Electron Flux',
-                     '$\geq$ 5 MeV Proton Flux',
-                     '$\geq$ 10 MeV Proton Flux',
-                     '$\geq$ 30 MeV Proton Flux',
-                     '$\geq$ 50 MeV Proton Flux',
-                     '$\geq$ 60 MeV Proton Flux',
-                     '$\geq$ 100 MeV Proton Flux',
-                     '$\geq$ 500 MeV Proton Flux',
+                     '$\\geq$ 5 MeV Proton Flux',
+                     '$\\geq$ 10 MeV Proton Flux',
+                     '$\\geq$ 30 MeV Proton Flux',
+                     '$\\geq$ 50 MeV Proton Flux',
+                     '$\\geq$ 60 MeV Proton Flux',
+                     '$\\geq$ 100 MeV Proton Flux',
+                     '$\\geq$ 500 MeV Proton Flux',
                       ]
     handles = [] 
     for label in legend_labels:
         if 'Proton' in label:
-            key = '>=' + label.lstrip('$\geq$ ')
+            key = '>=' + label.lstrip('$\\geq$ ')
         elif ('X-Ray' in label) or ('Electron' in label):
             key = label
         handles.append(matplotlib.lines.Line2D([0], [0], color=config.color.associations[key], lw=2, label=label))
@@ -101,14 +101,14 @@ def build_legend_space_weather():
 
 def build_legend_event():
     legend_labels = [
-                    '$\geq$ 10 MeV, $\geq$ 10 pfu Event',
-                    '$\geq$ 30 MeV, $\geq$ 1 pfu Event',
-                    '$\geq$ 50 MeV, $\geq$ 1 pfu Event',
-                    '$\geq$ 100 MeV, $\geq$ 1 pfu Event'
+                    '$\\geq$ 10 MeV, $\\geq$ 10 pfu Event',
+                    '$\\geq$ 30 MeV, $\\geq$ 1 pfu Event',
+                    '$\\geq$ 50 MeV, $\\geq$ 1 pfu Event',
+                    '$\\geq$ 100 MeV, $\\geq$ 1 pfu Event'
                     ]
     handles = [] 
     for label in legend_labels:
-        key = label.replace('$\geq$ ', '>=')
+        key = label.replace('$\\geq$ ', '>=')
         handles.append(matplotlib.patches.Patch(color=config.color.associations[key], label=label))
     return handles
 
