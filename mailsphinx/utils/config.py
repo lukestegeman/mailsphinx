@@ -1,9 +1,14 @@
 # configuration file
+import astropy
 import datetime
 import os
 import pytz
 
 from ..utils import build_color
+
+#UNIT TEXT FOR THRESHOLD KEYS, IN THE ORDER THE INSTALLED astropy WRITES IT. sphinxval BUILDS ITS KEYS
+#WITH str(UNIT), SO THESE MATCH WHEN BOTH USE THE SAME astropy VERSION (THE SHARED VENV)
+_FLUX_UNITS = str(astropy.units.Unit('1 / (cm2 s sr)'))
 
 # Email configuration
 class Email:
@@ -325,16 +330,16 @@ class Order:
         # BASE CHANNEL (>10 MeV) VIA KEY NORMALIZATION AT RUNTIME.
         self.energy_channel_threshold_order = [
             ('min.10.0.max.-1.0.units.MeV',
-             'threshold.10.0.units.1 / (cm2 s sr)',
+             'threshold.10.0.units.' + _FLUX_UNITS,
              (1e-2, 1e+5)),
             #('min.30.0.max.-1.0.units.MeV',
-            # 'threshold.1.0.units.1 / (cm2 s sr)'),
+            # 'threshold.1.0.units.' + _FLUX_UNITS),
             # (1e-2, 1e+5)),
             #('min.50.0.max.-1.0.units.MeV',
-            # 'threshold.1.0.units.1 / (cm2 s sr)'),
+            # 'threshold.1.0.units.' + _FLUX_UNITS),
             # (1e-2, 1e+5)),
             ('min.100.0.max.-1.0.units.MeV',
-             'threshold.1.0.units.1 / (cm2 s sr)',
+             'threshold.1.0.units.' + _FLUX_UNITS,
              (1e-2, 1e+3)),
         ]
 order = Order()

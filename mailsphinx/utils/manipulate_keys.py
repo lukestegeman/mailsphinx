@@ -1,5 +1,28 @@
+import astropy
+import functools
 import numpy as np
 import pandas as pd
+import re
+#".units." FOLLOWED BY UNIT TEXT, UP TO AN UNDERSCORE (WHICH SEPARATES THE PARTS OF A MISMATCH KEY) OR THE END
+_UNIT_TEXT = re.compile(r'\.units\.([^_]+)')
+
+def _normalize_one_unit(match):
+    try:
+        return '.units.' + str(astropy.units.Unit(match.group(1)))
+    except ValueError:
+        #TEXT astropy CANNOT PARSE (E.G. pfu) IS LEFT AS IT IS
+        return match.group(0)
+
+@functools.lru_cache(maxsize=None)
+def normalize_unit_text(key):
+    """
+    Rewrites every unit text in a key (e.g. 'threshold.10.0.units.1 / (cm2 s sr)') in the order the installed
+    astropy writes it, so keys written by a different astropy version still match. Non-strings and strings
+    without '.units.' are returned unchanged.
+    """
+    if not isinstance(key, str) or '.units.' not in key:
+        return key
+    return _UNIT_TEXT.sub(_normalize_one_unit, key)
 
 # MANIPULATION OF ENERGY CHANNEL KEYS AND THRESHOLD KEYS
 def convert_energy_threshold_floats_to_string(energy_threshold_low, energy_threshold_high):
@@ -91,18 +114,27 @@ def convert_threshold_key_to_float(threshold_key):
     -------
     flux_threshold : float [cm-2 s-1 sr-1]
     """
-    unit_dict = {'1 / (cm2 s sr)' : 1}
+    #CONVERT THE UNIT TEXT TO A MULTIPLIER FOR cm-2 s-1 sr-1 WITH astropy, SO THE ORDER OF THE UNITS
+    #IN THE TEXT (WHICH DEPENDS ON THE astropy VERSION THAT WROTE IT) DOES NOT MATTER
+    flux_units = astropy.units.Unit('1 / (cm2 s sr)')
     if type(threshold_key) == pd.Series:
         split_df = threshold_key.str.split('.units.', expand=True)
         split_df.columns = ['threshold', 'unit']
         nominal_value = split_df['threshold'].str.lstrip('threshold.').astype(float)
+        #PARSE EACH DISTINCT UNIT TEXT ONCE; TEXT THAT IS NOT A FLUX UNIT GIVES NaN, AS BEFORE
+        unit_dict = {}
+        for unit in split_df['unit'].dropna().unique():
+            try:
+                unit_dict[unit] = astropy.units.Unit(unit).to(flux_units)
+            except ValueError:
+                unit_dict[unit] = np.nan
         unit_multiplier = split_df['unit'].map(unit_dict)
     else:
         threshold, unit = threshold_key.split('.units.')
         nominal_value = float(threshold.lstrip('threshold.'))
-        unit_multiplier = unit_dict[unit]
+        unit_multiplier = astropy.units.Unit(unit).to(flux_units)
     flux_threshold = nominal_value * unit_multiplier
-    return flux_threshold 
+    return flux_threshold
 
 def get_min_energy_threshold(energy_key):
     return float(energy_key.split('min.')[1].split('.max')[0])
