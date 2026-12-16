@@ -63,7 +63,7 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
     # MAKE CONTINGENCY TIMELINES
     text += build_html.build_paragraph_title('SEP All Clear Contingency Timelines')
     counter = 0
-    for energy_key, energy_group in weekly_df.groupby('Energy Channel Key'):
+    for energy_key, energy_group in weekly_df.groupby('Energy Channel Key', observed=False):
         # SKIP THIS ENERGY CHANNEL ENTIRELY IF NONE OF ITS THRESHOLD KEYS
         # ARE IN THE CONFIGURED LIST — AVOIDS RENDERING AN EMPTY HEADING.
         if not any(_is_configured_channel(energy_key, tk)
@@ -91,7 +91,7 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
     if len(events) > 0:
         counter = 0
         text += build_html.build_paragraph_title('Advanced Warning Time Comparison')
-        for energy_key, energy_group in weekly_df.groupby('Energy Channel Key'):
+        for energy_key, energy_group in weekly_df.groupby('Energy Channel Key', observed=False):
             if not any(_is_configured_channel(energy_key, tk)
                        for tk in energy_group['Threshold Key'].unique()):
                 continue
@@ -121,7 +121,7 @@ def build_model_section(df, weekly_df, week_start, week_end, events, convert_ima
     # MAKE PROBABILITY TIMELINES WITH VERTICAL HISTOGRAMS
     text += build_html.build_paragraph_title('SEP Probability Timelines')
     counter = 0
-    for energy_key, energy_group in weekly_df.groupby('Energy Channel Key'):
+    for energy_key, energy_group in weekly_df.groupby('Energy Channel Key', observed=False):
         if not any(_is_configured_channel(energy_key, tk)
                    for tk in energy_group['Threshold Key'].unique()):
             continue

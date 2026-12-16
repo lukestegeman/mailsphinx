@@ -108,6 +108,8 @@ def _metrics_dir():
     return _os.path.join(_pc.CODE_DIR, 'sphinxval', 'pushvivid_data', 'cumulative_metrics')
 
 
+
+
 def _load_sphinxval_metrics(filename):
     path = os.path.join(_metrics_dir(), filename)
     if not os.path.exists(path):
@@ -130,8 +132,11 @@ def _load_sphinxval_metrics(filename):
     # NEVER MATCH THEIR OWN RAW NAME, AND EVERY METRIC FOR THAT MODEL
     # SILENTLY RENDERS AS N/A.
     df = filter_objects.categorize_column(df, 'Model', 'Model Category', 'Model Flavor')
+    #sphinxval WROTE THESE KEYS WITH ITS OWN astropy VERSION; USE THE INSTALLED ORDER SO THEY MATCH config's KEYS
+    for key_column in ('Energy Channel', 'Threshold'):
+        if key_column in df.columns:
+            df[key_column] = df[key_column].map(manipulate_keys.normalize_unit_text)
     return df
-
 
 def _sphinxval_metric(metrics_df, cat, flav, energy_key, threshold_key, column):
     """Look up a metric for a specific model + energy channel + threshold.
@@ -192,11 +197,15 @@ def _observed_event_count(ac_df, cat, flav, energy_key, threshold_key):
 def _load_previous_metrics():
     if os.path.exists(_DELTA_PKL):
         try:
-            return pd.read_pickle(_DELTA_PKL)
+            previous = pd.read_pickle(_DELTA_PKL)
         except Exception:
-            pass
+            return {}
+        #KEYS SAVED UNDER AN EARLIER astropy VERSION MAY ORDER THE UNITS DIFFERENTLY; USE THE INSTALLED ORDER
+        if isinstance(previous, dict):
+            previous = {(tuple(manipulate_keys.normalize_unit_text(part) for part in key) if isinstance(key, tuple) else key): value
+                        for key, value in previous.items()}
+        return previous
     return {}
-
 
 def _save_metrics(metrics):
     pd.to_pickle(metrics, _DELTA_PKL)
