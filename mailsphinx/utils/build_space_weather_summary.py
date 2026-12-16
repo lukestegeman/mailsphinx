@@ -3,6 +3,7 @@ from ..utils import build_legend
 from ..utils import config
 from ..utils import manipulate_dates
 
+import datetime
 import io
 import matplotlib
 import matplotlib.pyplot as plt
@@ -51,6 +52,38 @@ def rerequest(url, tries=0):
     except requests.exceptions.Timeout as e:
         return rerequest(url, tries + 1)
 
+#ISWA'S HAPI SERVER REJECTS ANY REQUEST LONGER THAN 31 DAYS (HAPI STATUS 1408). MAILSPHINX ASKS FOR THE
+#EVALUATION PERIOD PLUS ONE DAY, WHICH IS 32 DAYS FOR A 31-DAY MONTH, SO REQUEST AT MOST 30 DAYS AT A TIME
+HAPI_MAX_REQUEST = datetime.timedelta(days=30)
+
+def request_hapi_csv(base_url, flux_type_url, start_datetime, end_datetime):
+    """
+    Requests HAPI CSV data in pieces of at most HAPI_MAX_REQUEST and joins their text.
+
+    Returns
+    -------
+    status_code : int
+        200, OR THE STATUS OF THE FIRST PIECE THAT FAILED
+    data : string
+        THE JOINED CSV TEXT ('' ON FAILURE)
+    """
+    pieces = []
+    piece_start = start_datetime
+    while piece_start < end_datetime:
+        piece_end = min(piece_start + HAPI_MAX_REQUEST, end_datetime)
+        url = base_url + flux_type_url + '&time.min=' + piece_start.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&time.max=' + piece_end.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&format=csv'
+        response = rerequest(url)
+        if response.status_code != 200:
+            #SHOW WHAT WAS ASKED AND THE SERVER'S EXPLANATION, NOT ONLY THE STATUS CODE
+            print(url)
+            print(response.text[:500])
+            return response.status_code, ''
+        text = response.text.strip('\n')
+        if text:
+            pieces.append(text)
+        piece_start = piece_end
+    return 200, '\n'.join(pieces) + '\n'
+
 def download_flux(flux_type, start_datetime=None, end_datetime=None):
     if flux_type == 'proton' or flux_type == 'xray':
         df = download_goes_flux(flux_type, start_datetime=start_datetime, end_datetime=end_datetime)
@@ -63,20 +96,20 @@ def download_ace_epam_flux(start_datetime, end_datetime):
         print('WARNING: ISWA does not carry data prior to 2010-04-14T00:00:00Z. Expect empty plots.')
     base_url = 'https://iswa.gsfc.nasa.gov/IswaSystemWebApp/hapi/data?'
     flux_type_url = 'id=ace_epam_P5M'
-    url = base_url + flux_type_url + '&time.min=' + start_datetime.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&time.max=' + end_datetime.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&format=csv'
-    response = rerequest(url) 
-    if response.status_code == 200:
-        data = response.text
+    status_code, data = request_hapi_csv(base_url, flux_type_url, start_datetime, end_datetime)
+    if status_code == 200:
         df = pd.read_csv(io.StringIO(data))
         df.columns = ['time_tag', '38-53 keV', '175-315 keV', '47-68 keV (protons)', '115-195 keV (protons)', '310-580 keV (protons)', '795-1193 keV (protons)', '1060-1900 keV (protons)']
         df['time_tag'] = pd.to_datetime(df['time_tag'], format='%Y-%m-%dT%H:%M:%SZ', errors='coerce')
+        #A TIME AT A PIECE BOUNDARY COULD BE RETURNED BY BOTH PIECES
+        df = df.drop_duplicates(subset='time_tag').reset_index(drop=True)
     else:
-        print(f'Failed to retrieve data. HTTP Status code: {response.status_code}')
+        print(f'Failed to retrieve data. HTTP Status code: {status_code}')
         print('Exiting...')
         sys.exit(1)
     return df
 
-def download_goes_flux(flux_type, start_datetime, end_datetime): 
+def download_goes_flux(flux_type, start_datetime, end_datetime):
     if end_datetime < config.time.iswa_minimum_time:
         print('WARNING: ISWA does not carry data prior to 2010-04-14T00:00:00Z. Expect empty plots.')
     base_url = 'https://iswa.gsfc.nasa.gov/IswaSystemWebApp/hapi/data?'
@@ -84,18 +117,18 @@ def download_goes_flux(flux_type, start_datetime, end_datetime):
         flux_type_url = 'id=goesp_part_flux_P5M'
     elif flux_type == 'xray':
         flux_type_url = 'id=goesp_xray_flux_P1M'
-    url = base_url + flux_type_url + '&time.min=' + start_datetime.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&time.max=' + end_datetime.strftime('%Y-%m-%dT%H:%M:%S.%fZ') + '&format=csv'
-    response = rerequest(url) 
-    if response.status_code == 200:
-        data = response.text
+    status_code, data = request_hapi_csv(base_url, flux_type_url, start_datetime, end_datetime)
+    if status_code == 200:
         df = pd.read_csv(io.StringIO(data))
         if flux_type == 'proton':
             df.columns = ['time_tag', '>=1 MeV', '>=5 MeV', '>=10 MeV', '>=30 MeV', '>=50 MeV', '>=100 MeV', 'E>=0.8 MeV', 'E>=2 MeV', 'E>=4 MeV', '>=60 MeV', '>=500 MeV', 'primary', 'secondary']
         elif flux_type == 'xray':
             df.columns = ['time_tag', 'short', 'long', 'primary']
         df['time_tag'] = pd.to_datetime(df['time_tag'], format='%Y-%m-%dT%H:%M:%SZ', errors='coerce')
+        #A TIME AT A PIECE BOUNDARY COULD BE RETURNED BY BOTH PIECES
+        df = df.drop_duplicates(subset='time_tag').reset_index(drop=True)
     else:
-        print(f'Failed to retrieve data. HTTP Status code: {response.status_code}')
+        print(f'Failed to retrieve data. HTTP Status code: {status_code}')
         print('Exiting...')
         sys.exit(1)
     return df
